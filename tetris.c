@@ -45,6 +45,10 @@ typedef struct {
     bool game_over;
     Piece curr_piece;
     Piece next_piece;
+    bool show_placement_preview;
+    bool show_score;
+    uint32_t fall_interval_ms;
+    int lines_cleared;
     uint8_t board[B_HEIGHT][B_WIDTH];
 } Tetris;
 
@@ -87,6 +91,8 @@ void clear_lines(Tetris *t) {
                 filled = false;
         }
         if (filled) {
+            t->lines_cleared++;
+            t->fall_interval_ms -= (float)t->fall_interval_ms/(float)100;
             // animate line clear
             for (int x=0; x<B_WIDTH/2; x++) {
                 t->board[row][B_WIDTH/2+x] = 0;
@@ -199,6 +205,11 @@ void render_next_piece(Tetris *t) {
     }
 }
 
+void render_score(Tetris *t) {
+    mvprintw(VPAD, HPAD, "score: %d", t->lines_cleared);
+    // mvprintw(VPAD-1, HPAD, "fall time: %d", t->fall_interval_ms);
+}
+
 void render_placement_preview(Tetris *t) {
     Piece p = t->curr_piece;
     for (;;) {
@@ -223,7 +234,10 @@ void render_placement_preview(Tetris *t) {
 void display_frame(Tetris *t) {
     clear();
     render_board(t);
-    render_placement_preview(t);
+    if (t->show_placement_preview)
+        render_placement_preview(t);
+    if (t->show_score)
+        render_score(t);
     render_curr_piece(t);
     render_next_piece(t);
     refresh();
@@ -266,11 +280,14 @@ int main (void) {
     tetris.game_over = false;
     tetris.curr_piece = random_piece();
     tetris.next_piece = random_piece();
+    tetris.show_placement_preview = true;
+    tetris.show_score = true;
     set_padding(&tetris);
     display_frame(&tetris);
     uint64_t last_ms = now_ms();
     uint32_t gravity_accum_ms = 0;
-    uint32_t fall_interval_ms = 500;
+    tetris.fall_interval_ms = 500;
+    tetris.lines_cleared = 0;
 
     for (;;) {
         int ch = getch();
@@ -279,11 +296,13 @@ int main (void) {
         if (ch == KEY_RESIZE) set_padding(&tetris);
         if (!tetris.game_over) {
             if (ch=='j') try_rotate(&tetris, -1); 
-            if (ch=='k'||ch==KEY_UP) try_rotate(&tetris, 1); 
+            if (ch=='k'||ch==KEY_UP||ch=='w') try_rotate(&tetris, 1); 
             if (ch=='a'||ch==KEY_LEFT) try_move(&tetris, 0, -1);
             if (ch=='d'||ch==KEY_RIGHT) try_move(&tetris, 0, 1);
             if (ch=='s'||ch==KEY_DOWN) try_move(&tetris, 1, 0);
             if (ch==' '||ch=='\n') hard_drop(&tetris);
+            if (ch=='p') tetris.show_placement_preview = !tetris.show_placement_preview;
+            if (ch=='l') tetris.show_score = !tetris.show_score;
 
             display_frame(&tetris);
 
@@ -295,8 +314,8 @@ int main (void) {
 
             gravity_accum_ms += (uint32_t)dt;
 
-            while (gravity_accum_ms >= fall_interval_ms) {
-                gravity_accum_ms -= fall_interval_ms;
+            while (gravity_accum_ms >= tetris.fall_interval_ms) {
+                gravity_accum_ms -= tetris.fall_interval_ms;
 
                 if (!try_move(&tetris, 1, 0)) {
                     gravity_accum_ms = 0;
