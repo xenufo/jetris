@@ -22,7 +22,7 @@ static uint64_t now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
 }
 
-// example: shapes[2][1] is the 4x4 bitmask for an L piece in rotation 1.
+// 4x4 bitmasks for tetronimos and their rotations
 const uint16_t shapes[7][4] = {
     {0b0000000011110000, 0b0100010001000100, 0b0000000011110000, 0b0100010001000100}, // I
     {0b0000011100010000, 0b0010001001100000, 0b0100011100000000, 0b0011001000100000}, // J
@@ -44,12 +44,13 @@ typedef struct {
     int w; 
     bool game_over;
     Piece curr_piece;
+    Piece next_piece;
     uint8_t board[B_HEIGHT][B_WIDTH];
 } Tetris;
 
 void display_frame(Tetris *t);
 
-Piece random_piece() {
+Piece random_piece(void) {
     return (Piece) {
         .y = 0,
         .x = 3,
@@ -116,7 +117,8 @@ void place_piece(Tetris *t) {
             t->board[y][x] = t->curr_piece.piece_type+1;
         }
     }
-    t->curr_piece = random_piece();
+    t->curr_piece = t->next_piece;
+    t->next_piece = random_piece();
     clear_lines(t);
     t->game_over = check_collision(t, t->curr_piece);
 }
@@ -184,6 +186,19 @@ void render_curr_piece(Tetris *t) {
     }
 }
 
+void render_next_piece(Tetris *t) {
+    uint16_t mask = shapes[t->next_piece.piece_type][t->next_piece.rot];
+    for (int i = 0; i < 16; i++) {
+        if ((mask >> i) & 1u) {
+            int dy = i / 4;
+            int dx = i % 4;
+            int x = B_WIDTH + 3 + dx;
+            int y = B_HEIGHT/2 - 3 + dy;
+            render_tile(t->next_piece.piece_type+1, y, x);
+        }
+    }
+}
+
 void render_placement_preview(Tetris *t) {
     Piece p = t->curr_piece;
     for (;;) {
@@ -210,7 +225,7 @@ void display_frame(Tetris *t) {
     render_board(t);
     render_placement_preview(t);
     render_curr_piece(t);
-    // TODO: render_next_piece(t);
+    render_next_piece(t);
     refresh();
 }
 
@@ -221,7 +236,7 @@ void set_padding(Tetris *t) {
     VPAD = (rows - t->h)/2;
 }
 
-int main (int argc, char** argv) {
+int main (void) {
     srand(now_ms());
     setlocale(LC_ALL, "");
     initscr();              // start curses mode
@@ -244,20 +259,18 @@ int main (int argc, char** argv) {
     init_pair(8, 7, -1);
     init_pair(9, 0, -1);
 
-    int msdelay = 100;
-    int rows, cols;
-    getmaxyx(stdscr, rows, cols);
     Tetris tetris;
     memset(&tetris.board, 0, B_HEIGHT*B_WIDTH);
     tetris.h = 24;
     tetris.w = 12;
     tetris.game_over = false;
     tetris.curr_piece = random_piece();
+    tetris.next_piece = random_piece();
     set_padding(&tetris);
     display_frame(&tetris);
     uint64_t last_ms = now_ms();
     uint32_t gravity_accum_ms = 0;
-    uint32_t fall_interval_ms = 1000;
+    uint32_t fall_interval_ms = 500;
 
     for (;;) {
         int ch = getch();
@@ -266,11 +279,11 @@ int main (int argc, char** argv) {
         if (ch == KEY_RESIZE) set_padding(&tetris);
         if (!tetris.game_over) {
             if (ch=='j') try_rotate(&tetris, -1); 
-            if (ch=='k') try_rotate(&tetris, 1); 
-            if (ch=='a') try_move(&tetris, 0, -1);
-            if (ch=='d') try_move(&tetris, 0, 1);
-            if (ch=='s') try_move(&tetris, 1, 0);
-            if (ch==' ') hard_drop(&tetris);
+            if (ch=='k'||ch==KEY_UP) try_rotate(&tetris, 1); 
+            if (ch=='a'||ch==KEY_LEFT) try_move(&tetris, 0, -1);
+            if (ch=='d'||ch==KEY_RIGHT) try_move(&tetris, 0, 1);
+            if (ch=='s'||ch==KEY_DOWN) try_move(&tetris, 1, 0);
+            if (ch==' '||ch=='\n') hard_drop(&tetris);
 
             display_frame(&tetris);
 

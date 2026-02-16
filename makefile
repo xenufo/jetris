@@ -1,5 +1,6 @@
+CFLAGS=-Wall -Wextra -pedantic -Wno-gnu-binary-literal
 tetris: tetris.c
-	cc -o tetris tetris.c -lncurses
+	cc $(CFLAGS) -o tetris tetris.c -lncurses
 run: tetris tetris.c
 	./tetris
 
